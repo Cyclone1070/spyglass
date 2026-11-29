@@ -18,6 +18,10 @@ production data as part of maintenance.
 - **This is a scheduled turn, not a direct human turn.** Do not call
   `create_goal` or `update_goal`; scheduled delivery cannot create goals and
   the call will be rejected. Work through the runbook directly.
+- The scheduled session must have full local file access. The frontend repo,
+  pnpm/npm caches, NuGet cache, and Podman storage are outside the backend
+  workspace. If the runtime says `workspace-write` or `read-only`, stop and
+  send the blocker email instead of attempting a partial run.
 
 ## 0. Scheduled-run context
 
@@ -25,6 +29,11 @@ This run is delivered by the scheduler. It gets one autonomous turn, so do not
 create a goal or wait for continuation. Keep the run bounded: stop when the gate
 is green and the release/canary are verified, or when a genuine blocker is
 reached. Finish with a concise summary.
+
+Before anything else, check the runtime context for `Current DSH file policy`.
+If it is not `danger-full-access`, create the run folder, send the blocker email
+with “scheduled session is in <mode>”, and stop. Do not run the gate or make
+partial changes.
 
 ## 1. Set up the run folder
 
