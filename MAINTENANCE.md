@@ -15,19 +15,16 @@ production data as part of maintenance.
 - Release only after the gate is green. Deploy at most one candidate at a time.
 - Never print, commit, or paste secrets. Load Cloudflare credentials only with
   `source "$HOME/repos/dotfiles/zsh/secrets.zsh"`.
-- **100 goal rounds is a ceiling, not a target.** Stop as soon as the work is
-  green and verified. Do not burn rounds to use them up.
+- **This is a scheduled turn, not a direct human turn.** Do not call
+  `create_goal` or `update_goal`; scheduled delivery cannot create goals and
+  the call will be rejected. Work through the runbook directly.
 
-## 0. Create the goal
+## 0. Scheduled-run context
 
-Create one goal for this run with `max_goal_rounds` = **100**:
-
-> Run the weekly Spyglass maintenance window: verify the Sunday scrape, update
-> dependencies, pass the local gate, release only if green, and canary the live
-> site.
-
-Use `update_goal` to mark it complete when done, or blocked only after a genuine
-blocker persists.
+This run is delivered by the scheduler. It gets one autonomous turn, so do not
+create a goal or wait for continuation. Keep the run bounded: stop when the gate
+is green and the release/canary are verified, or when a genuine blocker is
+reached. Finish with a concise summary.
 
 ## 1. Set up the run folder
 
@@ -180,8 +177,7 @@ If red, diagnose the actual failure, make local fixes, and rerun. There is no
 arbitrary two-attempt limit. Stop when:
 
 - the gate is green;
-- the same failure persists across rounds with no new information or progress;
-- the 100-round goal ceiling is reached.
+- the same failure persists across rounds with no new information or progress.
 
 If stopped red, do not commit, push, or deploy. Save the logs and report.
 
@@ -265,9 +261,8 @@ Write `$RUN_DIR/summary.md` with:
 - canary results;
 - anything blocked or left for the user.
 
-Attach or link the run folder in the final message. Mark the goal complete if the
-gate is green and release/canary succeeded. If blocked, leave the goal open or
-mark it blocked with the concrete blocker; do not commit, push, or deploy.
+Attach or link the run folder in the final message. There is no goal to update.
+If blocked, report the concrete blocker and do not commit, push, or deploy.
 
 ## Genuine blockers
 
@@ -279,7 +274,7 @@ Stop and report, rather than guessing, when:
 - the same failure has no progress across multiple rounds;
 - a release canary fails.
 
-Before marking the goal blocked, send the email alert:
+Before finishing with a blocker, send the email alert:
 
 ```bash
 cd "$HOME/repos/spyglass-backend"
