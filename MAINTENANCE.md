@@ -15,25 +15,33 @@ production data as part of maintenance.
 - Release only after the gate is green. Deploy at most one candidate at a time.
 - Never print, commit, or paste secrets. Load Cloudflare credentials only with
   `source "$HOME/repos/dotfiles/zsh/secrets.zsh"`.
-- **This is a scheduled turn, not a direct human turn.** Do not call
-  `create_goal` or `update_goal`; scheduled delivery cannot create goals and
-  the call will be rejected. Work through the runbook directly.
+- **100 goal rounds is a ceiling, not a target.** Stop as soon as the work is
+  green and verified. Do not burn rounds to use them up.
+- The scheduled root turn may create one goal, complete it, or block it. Do not
+  edit, pause, or resume the goal; those remain human-only operations.
 - The scheduled session must have full local file access. The frontend repo,
   pnpm/npm caches, NuGet cache, and Podman storage are outside the backend
   workspace. If the runtime says `workspace-write` or `read-only`, stop and
   send the blocker email instead of attempting a partial run.
 
-## 0. Scheduled-run context
-
-This run is delivered by the scheduler. It gets one autonomous turn, so do not
-create a goal or wait for continuation. Keep the run bounded: stop when the gate
-is green and the release/canary are verified, or when a genuine blocker is
-reached. Finish with a concise summary.
+## 0. Preflight and create the goal
 
 Before anything else, check the runtime context for `Current DSH file policy`.
 If it is not `danger-full-access`, create the run folder, send the blocker email
 with “scheduled session is in <mode>”, and stop. Do not run the gate or make
 partial changes.
+
+Then create one goal for this run with `max_goal_rounds` = **100**:
+
+> Run the weekly Spyglass maintenance window: verify the Sunday scrape, update
+> dependencies, pass the local gate, release only if green, and canary the live
+> site.
+
+Use `update_goal` to mark it complete when done, or blocked after a genuine
+blocker persists. Do not edit, pause, or resume it.
+
+Keep the run bounded: stop when the gate is green and the release/canary are
+verified, or when a genuine blocker is reached.
 
 ## 1. Set up the run folder
 
@@ -186,7 +194,8 @@ If red, diagnose the actual failure, make local fixes, and rerun. There is no
 arbitrary two-attempt limit. Stop when:
 
 - the gate is green;
-- the same failure persists across rounds with no new information or progress.
+- the same failure persists across rounds with no new information or progress;
+- the goal exhausts its 100-round ceiling.
 
 If stopped red, do not commit, push, or deploy. Save the logs and report.
 
@@ -270,8 +279,9 @@ Write `$RUN_DIR/summary.md` with:
 - canary results;
 - anything blocked or left for the user.
 
-Attach or link the run folder in the final message. There is no goal to update.
-If blocked, report the concrete blocker and do not commit, push, or deploy.
+Attach or link the run folder in the final message. Mark the goal complete if the
+gate is green and release/canary succeeded. If blocked, mark it blocked with the
+concrete blocker, report it, and do not commit, push, or deploy.
 
 ## Genuine blockers
 
@@ -283,7 +293,7 @@ Stop and report, rather than guessing, when:
 - the same failure has no progress across multiple rounds;
 - a release canary fails.
 
-Before finishing with a blocker, send the email alert:
+Before marking the goal blocked, send the email alert:
 
 ```bash
 cd "$HOME/repos/spyglass-backend"
