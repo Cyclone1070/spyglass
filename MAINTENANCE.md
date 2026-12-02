@@ -19,6 +19,9 @@ production data as part of maintenance.
   green and verified. Do not burn rounds to use them up.
 - The scheduled root turn may create one goal, complete it, or block it. Do not
   edit, pause, or resume the goal; those remain human-only operations.
+- Goal creation from a scheduled turn depends on the local DSH patch
+  `~/repos/dotfiles/dsh/patches/dsh-goal-schedule-authority.py`. After a DSH
+  update, rerun that patch and restart DSH before the next maintenance run.
 - The scheduled session must have full local file access. The frontend repo,
   pnpm/npm caches, NuGet cache, and Podman storage are outside the backend
   workspace. If the runtime says `workspace-write` or `read-only`, stop and
