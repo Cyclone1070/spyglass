@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT="${SPYGLASS_ROOT:-$HOME/repos}"
-FRONTEND="${SPYGLASS_FRONTEND:-$ROOT/spyglass}"
-BACKEND="${SPYGLASS_BACKEND:-$ROOT/spyglass-backend}"
+FRONTEND="${SPYGLASS_FRONTEND:-$ROOT/spyglass-frontend}"
+BACKEND="${SPYGLASS_BACKEND:-$ROOT/spyglass}"
 VITE_API_URL="${VITE_API_URL:-https://api-spyglass.hoangmai.dev}"
 
 PNPM=(npx --yes pnpm@10)

@@ -63,7 +63,7 @@ Email is specific to Spyglass, so its settings do **not** belong in the global
 dotfiles secrets. Cloudflare credentials there are shared across projects; this
 app password is not.
 
-The notifier loads a project-scoped file, `~/repos/spyglass-backend/.env.maintenance`
+The notifier loads a project-scoped file, `~/repos/spyglass/.env.maintenance`
 by default. This is separate from the app’s `.env`: `.env` is loaded by the .NET
 process and contains runtime credentials, while the notifier is a shell script.
 Loading `.env` into the shell would pull Mongo and proxy credentials into it for
@@ -72,7 +72,7 @@ no reason.
 Create it with mode `600`:
 
 ```bash
-chmod 600 "$HOME/repos/spyglass-backend/.env.maintenance"
+chmod 600 "$HOME/repos/spyglass/.env.maintenance"
 ```
 
 Add:
@@ -101,7 +101,7 @@ your primary account password.
 Test it once after configuring:
 
 ```bash
-cd "$HOME/repos/spyglass-backend"
+cd "$HOME/repos/spyglass"
 ./scripts/notify-blocker.sh \
   "Spyglass maintenance test" \
   "The blocker notification path is configured."
@@ -134,7 +134,7 @@ the evidence. Do **not** trigger a new scrape.
 ## 3. Run the baseline gate
 
 ```bash
-cd "$HOME/repos/spyglass-backend"
+cd "$HOME/repos/spyglass"
 ./scripts/maintenance-gate.sh 2>&1 | tee "$RUN_DIR/gate-baseline.log"
 ```
 
@@ -153,7 +153,7 @@ Do this only after a green baseline.
 ### Frontend
 
 ```bash
-cd "$HOME/repos/spyglass"
+cd "$HOME/repos/spyglass-frontend"
 npx --yes pnpm@10 outdated --format json > "$RUN_DIR/frontend-outdated.json" 2>&1 || true
 npx --yes pnpm@10 update
 npx --yes pnpm@10 audit --audit-level high > "$RUN_DIR/frontend-audit.txt" 2>&1 || true
@@ -169,7 +169,7 @@ source code changes**. If it needs code changes, skip it and record why.
 ### Backend
 
 ```bash
-cd "$HOME/repos/spyglass-backend"
+cd "$HOME/repos/spyglass"
 dotnet list package --outdated > "$RUN_DIR/backend-outdated.txt" 2>&1 || true
 dotnet list spyglass-backend.Tests package --outdated > "$RUN_DIR/backend-tests-outdated.txt" 2>&1 || true
 dotnet list package --vulnerable --include-transitive > "$RUN_DIR/backend-vulnerable.txt" 2>&1 || true
@@ -189,7 +189,7 @@ find the direct package that pulls it in. The previous `SharpCompress` and
 ## 5. Re-run the gate and repair
 
 ```bash
-cd "$HOME/repos/spyglass-backend"
+cd "$HOME/repos/spyglass"
 ./scripts/maintenance-gate.sh 2>&1 | tee "$RUN_DIR/gate-final.log"
 ```
 
@@ -207,8 +207,8 @@ If stopped red, do not commit, push, or deploy. Save the logs and report.
 Check each repo:
 
 ```bash
+cd "$HOME/repos/spyglass-frontend" && git status --short && git diff --check
 cd "$HOME/repos/spyglass" && git status --short && git diff --check
-cd "$HOME/repos/spyglass-backend" && git status --short && git diff --check
 ```
 
 Scan the diff for secrets and unintended production data:
@@ -232,19 +232,19 @@ git push
 
 ### Deploy frontend
 
+Pushing a frontend commit triggers `.github/workflows/deploy.yml`. Do not run
+Wrangler manually.
+
 ```bash
-cd "$HOME/repos/spyglass"
-source "$HOME/repos/dotfiles/zsh/secrets.zsh"
-VITE_API_URL=https://api-spyglass.hoangmai.dev npx --yes pnpm@10 build
-VITE_API_URL=https://api-spyglass.hoangmai.dev npx --yes pnpm@10 run deploy 2>&1 | tee "$RUN_DIR/frontend-deploy.log"
+gh run list --repo Cyclone1070/spyglass-frontend --workflow deploy.yml --limit 1
 ```
 
-Record the Worker version ID printed by Wrangler.
+If the workflow is red, treat it as a release blocker and do not deploy manually.
 
 ### Deploy backend, only if backend files changed
 
 ```bash
-cd "$HOME/repos/spyglass-backend"
+cd "$HOME/repos/spyglass"
 podman build --platform linux/amd64 \
   -t docker.io/cyclone1070/spyglass-backend:hoangmai .
 podman save docker.io/cyclone1070/spyglass-backend:hoangmai \
@@ -299,7 +299,7 @@ Stop and report, rather than guessing, when:
 Before marking the goal blocked, send the email alert:
 
 ```bash
-cd "$HOME/repos/spyglass-backend"
+cd "$HOME/repos/spyglass"
 ./scripts/notify-blocker.sh \
   "Spyglass maintenance blocked: <short reason>" \
   "Blocker: <what happened>
