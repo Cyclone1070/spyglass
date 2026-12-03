@@ -3,10 +3,11 @@
 Scheduled for **Sunday 01:00 UTC** — one hour after the production scrape at
 00:00 UTC (12:00 Sunday in Sydney during daylight saving, 11:00 in winter).
 
-The production container runs in UTC. Do not change the scrape schedule or the
-production data as part of maintenance.
+The backend repository is `~/repos/spyglass`; the frontend is
+`~/repos/spyglass-frontend`. The production container runs in UTC. Do not change
+the scrape schedule or production data as part of maintenance.
 
-## Hard rules
+## Rules
 
 - The gate is **local and read-only**: install, lint, test, build. It must never
   write to production MongoDB, call a production write endpoint, or deploy.
@@ -15,36 +16,11 @@ production data as part of maintenance.
 - Release only after the gate is green. Deploy at most one candidate at a time.
 - Never print, commit, or paste secrets. Load Cloudflare credentials only with
   `source "$HOME/repos/dotfiles/zsh/secrets.zsh"`.
-- **100 goal rounds is a ceiling, not a target.** Stop as soon as the work is
-  green and verified. Do not burn rounds to use them up.
-- The scheduled root turn may create one goal, complete it, or block it. Do not
-  edit, pause, or resume the goal; those remain human-only operations.
-- Goal creation from a scheduled turn depends on the local DSH patch
-  `~/repos/dotfiles/dsh/patches/dsh-goal-schedule-authority.py`. After a DSH
-  update, rerun that patch and restart DSH before the next maintenance run.
-- The scheduled session must have full local file access. The frontend repo,
-  pnpm/npm caches, NuGet cache, and Podman storage are outside the backend
-  workspace. If the runtime says `workspace-write` or `read-only`, stop and
-  send the blocker email instead of attempting a partial run.
-
-## 0. Preflight and create the goal
-
-Before anything else, check the runtime context for `Current DSH file policy`.
-If it is not `danger-full-access`, create the run folder, send the blocker email
-with “scheduled session is in <mode>”, and stop. Do not run the gate or make
-partial changes.
-
-Then create one goal for this run with `max_goal_rounds` = **100**:
-
-> Run the weekly Spyglass maintenance window: verify the Sunday scrape, update
-> dependencies, pass the local gate, release only if green, and canary the live
-> site.
-
-Use `update_goal` to mark it complete when done, or blocked after a genuine
-blocker persists. Do not edit, pause, or resume it.
-
-Keep the run bounded: stop when the gate is green and the release/canary are
-verified, or when a genuine blocker is reached.
+- If the frontend repo, package caches, NuGet cache, or Podman are inaccessible,
+  stop and report instead of running a partial gate.
+- Stop when the gate is green and the release/canary are verified, or when a
+  genuine blocker is reached. Do not keep retrying the same failure without
+  progress.
 
 ## 1. Set up the run folder
 
@@ -56,56 +32,6 @@ mkdir -p "$RUN_DIR"
 ```
 
 Keep logs and the final report in `$RUN_DIR`.
-
-## Email blocker alerts
-
-Email is specific to Spyglass, so its settings do **not** belong in the global
-dotfiles secrets. Cloudflare credentials there are shared across projects; this
-app password is not.
-
-The notifier loads a project-scoped file, `~/repos/spyglass/.env.maintenance`
-by default. This is separate from the app’s `.env`: `.env` is loaded by the .NET
-process and contains runtime credentials, while the notifier is a shell script.
-Loading `.env` into the shell would pull Mongo and proxy credentials into it for
-no reason.
-
-Create it with mode `600`:
-
-```bash
-chmod 600 "$HOME/repos/spyglass/.env.maintenance"
-```
-
-Add:
-
-```bash
-SPYGLASS_SMTP_HOST=smtp.gmail.com
-SPYGLASS_SMTP_PORT=587
-SPYGLASS_SMTP_USER=hoangmai1070@gmail.com
-SPYGLASS_SMTP_PASSWORD=the-16-character-app-password
-SPYGLASS_EMAIL_FROM=hoangmai1070@gmail.com
-SPYGLASS_EMAIL_TO=hoangmai1070@gmail.com
-```
-
-`SPYGLASS_MAINTENANCE_ENV` can point the notifier at a different file if needed.
-The file is gitignored by `.env.*`, excluded from the Docker build context, and
-read only by the notifier.
-
-Do not reuse the app password in another project. Other projects may send from
-the same Gmail account, but each should have its own app password so revoking
-one does not break the others.
-
-Port 465 uses implicit TLS; other ports use STARTTLS. Gmail, iCloud, Fastmail,
-and Resend SMTP all work with these variables. Use an app-specific password, not
-your primary account password.
-
-Test it once after configuring:
-
-```bash
-cd "$HOME/repos/spyglass"
-./scripts/notify-blocker.sh \
-  "Spyglass maintenance test" \
-  "The blocker notification path is configured."
-```
 
 ## 2. Verify the Sunday scrape (read-only)
 
@@ -143,8 +69,8 @@ The gate runs:
 - frontend frozen install, lint, tests, production build;
 - backend restore, build, tests.
 
-If baseline is red, fix the local cause and rerun **before** updating anything.
-Do not deploy while the gate is red.
+If the baseline is red, fix the local cause and rerun **before** updating
+anything. Do not deploy while the gate is red.
 
 ## 4. Update dependencies
 
@@ -182,9 +108,7 @@ or add a direct reference to a fixed version if that is the only safe option.
 Skip majors unless the full gate passes without code changes. Check the test
 project too; it has its own package set.
 
-Both projects should report no vulnerable packages. If an advisory reappears,
-find the direct package that pulls it in. The previous `SharpCompress` and
-`Snappier` advisories came through `MongoDB.Driver`.
+Both projects should report no vulnerable packages.
 
 ## 5. Re-run the gate and repair
 
@@ -193,12 +117,10 @@ cd "$HOME/repos/spyglass"
 ./scripts/maintenance-gate.sh 2>&1 | tee "$RUN_DIR/gate-final.log"
 ```
 
-If red, diagnose the actual failure, make local fixes, and rerun. There is no
-arbitrary two-attempt limit. Stop when:
+If red, diagnose the actual failure, make local fixes, and rerun. Stop when:
 
 - the gate is green;
-- the same failure persists across rounds with no new information or progress;
-- the goal exhausts its 100-round ceiling.
+- the same failure persists with no new information or progress.
 
 If stopped red, do not commit, push, or deploy. Save the logs and report.
 
@@ -282,21 +204,33 @@ Write `$RUN_DIR/summary.md` with:
 - canary results;
 - anything blocked or left for the user.
 
-Attach or link the run folder in the final message. Mark the goal complete if the
-gate is green and release/canary succeeded. If blocked, mark it blocked with the
-concrete blocker, report it, and do not commit, push, or deploy.
+Attach or link the run folder in the final message. If blocked, send the email
+below and report the concrete blocker; do not commit, push, or deploy.
 
-## Genuine blockers
+## Blocker email
 
-Stop and report, rather than guessing, when:
+The notifier reads project-scoped settings from
+`~/repos/spyglass/.env.maintenance` (mode `600`, gitignored). It needs:
 
-- credentials or SSH access are unavailable;
-- production is unhealthy before any changes;
-- a required major update breaks the gate and cannot be repaired safely;
-- the same failure has no progress across multiple rounds;
-- a release canary fails.
+```bash
+SPYGLASS_SMTP_HOST=smtp.example.com
+SPYGLASS_SMTP_PORT=587
+SPYGLASS_SMTP_USER=...
+SPYGLASS_SMTP_PASSWORD=...
+SPYGLASS_EMAIL_FROM=...
+SPYGLASS_EMAIL_TO=...
+```
 
-Before marking the goal blocked, send the email alert:
+Test it once after configuring:
+
+```bash
+cd "$HOME/repos/spyglass"
+./scripts/notify-blocker.sh \
+  "Spyglass maintenance test" \
+  "The blocker notification path is configured."
+```
+
+Send the alert before stopping on a genuine blocker:
 
 ```bash
 cd "$HOME/repos/spyglass"
@@ -311,3 +245,13 @@ No commit, push, or deploy was made." \
 
 If the email fails, still record the blocker and mention the notification failure
 in the report. Do not let a failed notification trigger a release.
+
+## Genuine blockers
+
+Stop and report, rather than guessing, when:
+
+- credentials or SSH access are unavailable;
+- production is unhealthy before any changes;
+- a required major update breaks the gate and cannot be repaired safely;
+- the same failure has no progress across attempts;
+- a release canary fails.
