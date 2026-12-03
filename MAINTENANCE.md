@@ -209,27 +209,7 @@ below and report the concrete blocker; do not commit, push, or deploy.
 
 ## Blocker email
 
-The notifier reads project-scoped settings from
-`~/repos/spyglass/.env.maintenance` (mode `600`, gitignored). It needs:
-
-```bash
-SPYGLASS_SMTP_HOST=smtp.example.com
-SPYGLASS_SMTP_PORT=587
-SPYGLASS_SMTP_USER=...
-SPYGLASS_SMTP_PASSWORD=...
-SPYGLASS_EMAIL_FROM=...
-SPYGLASS_EMAIL_TO=...
-```
-
-Test it once after configuring:
-
-```bash
-cd "$HOME/repos/spyglass"
-./scripts/notify-blocker.sh \
-  "Spyglass maintenance test" \
-  "The blocker notification path is configured."
-```
-
+The notifier reads `~/repos/spyglass/.env.maintenance` (mode `600`, gitignored).
 Send the alert before stopping on a genuine blocker:
 
 ```bash
