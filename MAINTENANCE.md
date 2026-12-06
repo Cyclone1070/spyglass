@@ -81,32 +81,54 @@ Do this only after a green baseline.
 ```bash
 cd "$HOME/repos/spyglass-frontend"
 npx --yes pnpm@10 outdated --format json > "$RUN_DIR/frontend-outdated.json" 2>&1 || true
-npx --yes pnpm@10 update
 npx --yes pnpm@10 audit --audit-level high > "$RUN_DIR/frontend-audit.txt" 2>&1 || true
 ```
 
-`pnpm update` updates within the existing semver ranges. Take security and
-patch/minor updates automatically.
+Take **every** update, major included. Do not stop at the existing semver
+ranges and do not skip a major because it needs source changes; fixing those
+changes is part of the run.
 
-Do **not** use `--latest` to take major versions automatically. A major update
-is allowed only when it installs cleanly and the full gate passes **without
-source code changes**. If it needs code changes, skip it and record why.
+Update one package at a time where practical:
+
+```bash
+npx --yes pnpm@10 update --latest <package>
+```
+
+Run the full gate after each package update. If a set of packages must move
+together (for example a framework and its plugins), update the set and gate it
+as one change. If an update breaks the build, tests, or lint, fix the
+code/config and rerun. Do not revert or skip the update merely to get a green
+gate.
 
 ### Backend
 
 ```bash
 cd "$HOME/repos/spyglass"
-dotnet list package --outdated > "$RUN_DIR/backend-outdated.txt" 2>&1 || true
-dotnet list spyglass-backend.Tests package --outdated > "$RUN_DIR/backend-tests-outdated.txt" 2>&1 || true
+dotnet list package --outdated --include-transitive > "$RUN_DIR/backend-outdated.txt" 2>&1 || true
+dotnet list spyglass-backend.Tests package --outdated --include-transitive > "$RUN_DIR/backend-tests-outdated.txt" 2>&1 || true
 dotnet list package --vulnerable --include-transitive > "$RUN_DIR/backend-vulnerable.txt" 2>&1 || true
 dotnet list spyglass-backend.Tests package --vulnerable --include-transitive >> "$RUN_DIR/backend-vulnerable.txt" 2>&1 || true
 ```
 
-Update patch/minor/security versions with `dotnet add package <id> --version
-<version>`. For a transitive warning, update the direct package that pulls it in,
-or add a direct reference to a fixed version if that is the only safe option.
-Skip majors unless the full gate passes without code changes. Check the test
-project too; it has its own package set.
+Take **every** update, major included. Update one package at a time:
+
+```bash
+dotnet add <project> package <id>
+```
+
+Leaving off `--version` takes the latest stable version, including a major. Run
+the full gate after each package update. If a set of packages must move together
+(for example ASP.NET Core packages), update the set and gate it as one change.
+
+If a major requires a newer target framework, upgrade the project TFM and the
+matching Dockerfile SDK/runtime images, install the required SDK if needed, and
+gate the change. If a test package requires a test-framework migration (for
+example xunit v3), perform the migration and update the tests. Do not skip the
+package because it needs a TFM or source change.
+
+For an outdated transitive package, update the direct package that pulls it in,
+or add a direct reference to the fixed version if that is the only safe option.
+Check the test project too; it has its own package set.
 
 Both projects should report no vulnerable packages.
 
@@ -117,7 +139,12 @@ cd "$HOME/repos/spyglass"
 ./scripts/maintenance-gate.sh 2>&1 | tee "$RUN_DIR/gate-final.log"
 ```
 
-If red, diagnose the actual failure, make local fixes, and rerun. Stop when:
+If red, diagnose the actual failure, make local fixes, and rerun. Fixing
+breakage caused by an update is expected. Do not downgrade or skip the update
+merely to make the gate green; only revert when the update is genuinely
+impossible, and record the exact reason.
+
+Stop when:
 
 - the gate is green;
 - the same failure persists with no new information or progress.
@@ -198,7 +225,7 @@ Write `$RUN_DIR/summary.md` with:
 
 - scrape status and link count;
 - baseline and final gate results;
-- dependency changes, including skipped majors and why;
+- dependency changes, including any update not completed and the exact blocker;
 - commits and pushes;
 - frontend Worker version and backend image/restart status;
 - canary results;
@@ -232,6 +259,6 @@ Stop and report, rather than guessing, when:
 
 - credentials or SSH access are unavailable;
 - production is unhealthy before any changes;
-- a required major update breaks the gate and cannot be repaired safely;
-- the same failure has no progress across attempts;
+- an update requires an SDK/runtime/tool that cannot be installed or accessed;
+- an update breaks the gate and repeated repair attempts make no progress;
 - a release canary fails.
