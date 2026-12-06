@@ -4,6 +4,8 @@ using spyglass_backend.Features.WebUtils;
 using System.Net;
 using System.Diagnostics;
 using AngleSharp;
+using Microsoft.Extensions.Options;
+using spyglass_backend.Configuration;
 
 namespace spyglass_backend.Tests;
 
@@ -19,7 +21,7 @@ public class WebServiceTests
         handlerMock.Protected()
             .Setup<Task<HttpResponseMessage>>(
                 "SendAsync",
-                ItExpr.Is<HttpRequestMessage>(req => req.RequestUri!.ToString().Contains("proxy-spyglass.cyc.fyi")),
+                ItExpr.Is<HttpRequestMessage>(req => req.RequestUri!.ToString().Contains("relay.test")),
                 ItExpr.IsAny<CancellationToken>()
             )
             .Returns(async (HttpRequestMessage request, CancellationToken cancellationToken) => {
@@ -31,7 +33,7 @@ public class WebServiceTests
         handlerMock.Protected()
             .Setup<Task<HttpResponseMessage>>(
                 "SendAsync",
-                ItExpr.Is<HttpRequestMessage>(req => !req.RequestUri!.ToString().Contains("proxy-spyglass.cyc.fyi")),
+                ItExpr.Is<HttpRequestMessage>(req => !req.RequestUri!.ToString().Contains("relay.test")),
                 ItExpr.IsAny<CancellationToken>()
             )
             .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.Forbidden));
@@ -40,7 +42,10 @@ public class WebServiceTests
         var factoryMock = new Mock<IHttpClientFactory>();
         factoryMock.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(httpClient);
 
-        var webService = new WebService(factoryMock.Object);
+        var webService = new WebService(
+            factoryMock.Object,
+            Options.Create(new ProxySettings { RelayUrl = "http://relay.test" })
+        );
 
         // Act
         var stopwatch = Stopwatch.StartNew();
@@ -67,7 +72,7 @@ public class WebServiceTests
         handlerMock.Protected().Verify(
             "SendAsync",
             Times.AtLeastOnce(),
-            ItExpr.Is<HttpRequestMessage>(req => req.RequestUri!.ToString().Contains("proxy-spyglass.cyc.fyi/health")),
+            ItExpr.Is<HttpRequestMessage>(req => req.RequestUri!.ToString().Contains("relay.test/health")),
             ItExpr.IsAny<CancellationToken>()
         );
     }
@@ -104,5 +109,33 @@ public class WebServiceTests
         // Assert
         Assert.Equal("body", selector.Parent);
         Assert.Equal("div.grid.item", selector.Element);
+    }
+
+    [Fact]
+    public async Task GetHtmlDocumentAsync_ProxyNotConfigured_DoesNotSendRequest()
+    {
+        var handlerMock = new Mock<HttpMessageHandler>();
+        var httpClient = new HttpClient(handlerMock.Object);
+        var factoryMock = new Mock<IHttpClientFactory>();
+        factoryMock
+            .Setup(factory => factory.CreateClient(It.IsAny<string>()))
+            .Returns(httpClient);
+        var webService = new WebService(
+            factoryMock.Object,
+            Options.Create(new ProxySettings())
+        );
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            webService.GetHtmlDocumentAsync("https://example.com", useProxy: true)
+        );
+
+        handlerMock
+            .Protected()
+            .Verify(
+                "SendAsync",
+                Times.Never(),
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>()
+            );
     }
 }

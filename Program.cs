@@ -32,16 +32,6 @@ builder.Services.AddHttpClient(Options.DefaultName, client =>
 	ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
 });
 
-builder.Services.AddHttpClient("ProxyClient", client =>
-{
-	client.Timeout = TimeSpan.FromSeconds(10);
-}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-{
-	Proxy = new System.Net.WebProxy("http://proxy-spyglass.cyc.fyi"),
-	UseProxy = true,
-	AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate | System.Net.DecompressionMethods.Brotli,
-	ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
-});
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
@@ -54,6 +44,9 @@ builder.Services.Configure<MongoDbSettings>(builder.Configuration.GetSection("Mo
 
 // Add search configuration
 builder.Services.Configure<SearchSettings>(builder.Configuration.GetSection("SearchSettings"));
+
+// Optional residential relay for 403 fallback. Empty means disabled.
+builder.Services.Configure<ProxySettings>(builder.Configuration.GetSection("Proxy"));
 
 builder.Services.AddSingleton<IMongoClient>(sp =>
 	new MongoClient(sp.GetRequiredService<IOptions<MongoDbSettings>>().Value.ConnectionString));

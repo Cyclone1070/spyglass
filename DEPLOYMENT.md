@@ -7,7 +7,7 @@ This project follows a **Hybrid Deployment Strategy** to bypass datacenter IP bl
 ## 🏗 Architecture Overview
 1.  **Remote Server (elitedesk):** Runs the main .NET backend under rootless Podman (`systemd --user` unit `spyglass.service`) and connects to the production MongoDB Atlas.
 2.  **Residential Node (Home PC/Mac/Pi):** Runs a custom Node.js relay server and a Cloudflare Tunnel. It provides the residential IP address used for "forbidden" requests.
-3.  **Request Flow:** If the Remote Server receives a `403 Forbidden` from a target site, it automatically retries the request through the Residential Node relay via the Cloudflare Tunnel (`proxy-spyglass.cyc.fyi`).
+3.  **Request Flow:** If the Remote Server receives a `403 Forbidden` from a target site and `Proxy__RelayUrl` is configured, it retries through the Residential Node relay. Otherwise it logs the site block and skips the retry.
 
 > **Current production (`hoangmai.dev`):**
 > - Frontend: `https://spyglass.hoangmai.dev` — Cloudflare Worker `spyglass-web` (Static Assets).
@@ -15,12 +15,16 @@ This project follows a **Hybrid Deployment Strategy** to bypass datacenter IP bl
 > - Backend host: elitedesk, rootless Podman, `systemd --user` unit `spyglass.service`.
 > - Old `cyc.fyi` hostnames are expired; the old Pages project is dormant.
 >
-> The relay (`proxy-spyglass.cyc.fyi`) is legacy and was not migrated.
+> The legacy relay (`proxy-spyglass.cyc.fyi`) is not configured. The app only
+> retries 403s through a relay when `Proxy__RelayUrl` is set; otherwise the
+> blocked site is logged and skipped.
 
 ---
 
 ## 💻 Residential Node Setup (The Exit Node)
-This must be running for the Remote Server to bypass blocks. This can be any machine at your home (Mac, Windows, Linux, Raspberry Pi) that runs Docker.
+This is optional. It is only used when the backend has `Proxy__RelayUrl` set.
+Without it, 403s are logged as site blocks and are not retried. This can be any
+machine at your home (Mac, Windows, Linux, Raspberry Pi) that runs Docker.
 
 ### Step 1: Environment Variables
 Ensure you have a `.env` file in the project directory on this machine:

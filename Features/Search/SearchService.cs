@@ -13,13 +13,15 @@ namespace spyglass_backend.Features.Search
         ILogger<SearchService> logger,
         IOptions<ScraperRules> scraperRules,
         IOptions<SearchSettings> searchSettings,
-        IWebService webService
+        IWebService webService,
+        IOptions<ProxySettings> proxySettings
     )
     {
         private readonly ILogger<SearchService> _logger = logger;
         private readonly ScraperRules _scraperRules = scraperRules.Value;
         private readonly SearchSettings _searchSettings = searchSettings.Value;
         private readonly IWebService _webService = webService;
+        private readonly ProxySettings _proxySettings = proxySettings.Value;
 
         public IAsyncEnumerable<Result> SearchLinksAsync(string normalisedQuery, List<Link> links)
         {
@@ -88,6 +90,15 @@ namespace spyglass_backend.Features.Search
             catch (HttpRequestException e)
                 when (e.StatusCode == System.Net.HttpStatusCode.Forbidden)
             {
+                if (!_proxySettings.IsConfigured)
+                {
+                    _logger.LogWarning(
+                        "Site returned 403 for search on {Url}; no proxy relay is configured. Skipping proxy retry.",
+                        link.Url
+                    );
+                    throw;
+                }
+
                 _logger.LogWarning(
                     "Got 403 for search on {Url}. Retrying through proxy relay...",
                     link.Url

@@ -12,7 +12,8 @@ namespace spyglass_backend.Features.Links
         IOptions<SearchSettings> searchSettings,
         IWebService webService,
         WebsiteLinkService websiteLinkService,
-        SearchLinkService searchLinkService
+        SearchLinkService searchLinkService,
+        IOptions<ProxySettings> proxySettings
     )
     {
         private readonly ILogger<MegathreadService> _logger = logger;
@@ -21,6 +22,7 @@ namespace spyglass_backend.Features.Links
         private readonly IWebService _webService = webService;
         private readonly WebsiteLinkService _websiteLinkService = websiteLinkService;
         private readonly SearchLinkService _searchLinkService = searchLinkService;
+        private readonly ProxySettings _proxySettings = proxySettings.Value;
 
         // Main entry point. Orchestrates the scraping strategy.
         public async Task<List<Link>> ScrapeMegathreadAsync()
@@ -73,6 +75,15 @@ namespace spyglass_backend.Features.Links
                     catch (HttpRequestException e)
                         when (e.StatusCode == System.Net.HttpStatusCode.Forbidden)
                     {
+                        if (!_proxySettings.IsConfigured)
+                        {
+                            _logger.LogWarning(
+                                "Site returned 403 for {Url}; no proxy relay is configured. Skipping proxy retry.",
+                                websiteLink.Url
+                            );
+                            return;
+                        }
+
                         _logger.LogWarning(
                             "Got 403 for {Url}. Routing to proxy queue.",
                             websiteLink.Url

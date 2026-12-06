@@ -4,15 +4,21 @@ using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp;
 using AngleSharp.Dom;
+using Microsoft.Extensions.Options;
+using spyglass_backend.Configuration;
 using spyglass_backend.Features.Links;
 
 namespace spyglass_backend.Features.WebUtils
 {
-    public partial class WebService(IHttpClientFactory httpClientFactory) : IWebService
+    public partial class WebService(
+        IHttpClientFactory httpClientFactory,
+        IOptions<ProxySettings> proxySettings
+    ) : IWebService
     {
         private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
-        private static bool? _proxyAvailable;
-        private static readonly SemaphoreSlim _proxySemaphore = new(1, 1);
+        private readonly ProxySettings _proxySettings = proxySettings.Value;
+        private bool? _proxyAvailable;
+        private readonly SemaphoreSlim _proxySemaphore = new(1, 1);
 
         public async Task<(IDocument, long)> GetHtmlDocumentAsync(
             string url,
@@ -25,10 +31,17 @@ namespace spyglass_backend.Features.WebUtils
 
             if (useProxy)
             {
+                if (!_proxySettings.IsConfigured)
+                {
+                    throw new InvalidOperationException(
+                        "Proxy relay is not configured."
+                    );
+                }
+
                 await CheckProxyHealthAsync(client);
 
                 requestUrl =
-                    $"http://proxy-spyglass.cyc.fyi/fetch?url={System.Web.HttpUtility.UrlEncode(url)}";
+                    $"{_proxySettings.RelayUrl.TrimEnd('/')}/fetch?url={System.Web.HttpUtility.UrlEncode(url)}";
             }
 
             // Add anti-bot headers
@@ -67,8 +80,15 @@ namespace spyglass_backend.Features.WebUtils
             return (document, stopwatch.ElapsedMilliseconds);
         }
 
-        private static async Task CheckProxyHealthAsync(HttpClient client)
+        private async Task CheckProxyHealthAsync(HttpClient client)
         {
+            if (!_proxySettings.IsConfigured)
+            {
+                throw new InvalidOperationException(
+                    "Proxy relay is not configured."
+                );
+            }
+
             if (_proxyAvailable == false)
             {
                 throw new HttpRequestException(
@@ -88,7 +108,8 @@ namespace spyglass_backend.Features.WebUtils
                         try
                         {
                             // Probe the relay with a very short timeout
-                            const string probeUrl = "http://proxy-spyglass.cyc.fyi/health";
+                            var probeUrl =
+                                $"{_proxySettings.RelayUrl.TrimEnd('/')}/health";
                             using var cts = new CancellationTokenSource(
                                 TimeSpan.FromMilliseconds(400)
                             );

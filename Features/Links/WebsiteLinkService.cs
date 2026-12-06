@@ -15,7 +15,7 @@ namespace spyglass_backend.Features.Links
         private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
         private readonly ScraperRules _rules = rules.Value;
 
-        public async Task<IEnumerable<WebsiteLink>> ScrapeWebsiteLinksAsync(string Url)
+        public virtual async Task<IEnumerable<WebsiteLink>> ScrapeWebsiteLinksAsync(string Url)
         {
             _logger.LogInformation("Scraping {Url}...", Url);
             // Create an HttpClient using the factory. This is a best practice.

@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
 using System.Linq;
 using System.Threading.Tasks;
 using AngleSharp;
@@ -79,7 +81,8 @@ namespace spyglass_backend.Tests
                 _loggerMock.Object,
                 _scraperRules,
                 _searchSettings,
-                _webServiceMock.Object
+                _webServiceMock.Object,
+                Options.Create(new ProxySettings())
             );
             var link = new Link
             {
@@ -138,7 +141,8 @@ namespace spyglass_backend.Tests
                 _loggerMock.Object,
                 _scraperRules,
                 _searchSettings,
-                _webServiceMock.Object
+                _webServiceMock.Object,
+                Options.Create(new ProxySettings())
             );
             var link = new Link
             {
@@ -180,7 +184,8 @@ namespace spyglass_backend.Tests
                 _loggerMock.Object,
                 _scraperRules,
                 _searchSettings,
-                _webServiceMock.Object
+                _webServiceMock.Object,
+                Options.Create(new ProxySettings())
             );
 
             var link = new Link
@@ -228,7 +233,8 @@ namespace spyglass_backend.Tests
                 _loggerMock.Object,
                 _scraperRules,
                 _searchSettings,
-                _webServiceMock.Object
+                _webServiceMock.Object,
+                Options.Create(new ProxySettings())
             );
 
             var link = new Link
@@ -250,6 +256,77 @@ namespace spyglass_backend.Tests
             Assert.Equal(2, results.Count);
             Assert.Contains(results, r => r.ResultUrl.Contains("/movie-1") && r.Title == "Batman Begins");
             Assert.Contains(results, r => r.ResultUrl.Contains("/movie-2") && r.Title == "The Dark Knight");
+        }
+
+        [Fact]
+        public async Task SearchLinksAsync_NoProxyConfigured_DoesNotRetryForbiddenRequest()
+        {
+            // Arrange
+            _webServiceMock
+                .Setup(w =>
+                    w.GetHtmlDocumentAsync(It.IsAny<string>(), It.IsAny<Uri?>(), false)
+                )
+                .ThrowsAsync(
+                    new HttpRequestException(
+                        "Forbidden",
+                        null,
+                        HttpStatusCode.Forbidden
+                    )
+                );
+            _webServiceMock
+                .Setup(w =>
+                    w.GetHtmlDocumentAsync(It.IsAny<string>(), It.IsAny<Uri?>(), true)
+                )
+                .ThrowsAsync(
+                    new HttpRequestException(
+                        "Forbidden",
+                        null,
+                        HttpStatusCode.Forbidden
+                    )
+                );
+
+            var service = new SearchService(
+                _loggerMock.Object,
+                _scraperRules,
+                _searchSettings,
+                _webServiceMock.Object,
+                Options.Create(new ProxySettings())
+            );
+            var link = new Link
+            {
+                Url = "https://search.com",
+                Title = "Blocked",
+                Category = "Movies",
+                Starred = false,
+                CardSelector = ".item",
+                SearchUrl = "https://search.com/s?q={0}",
+            };
+
+            // Act
+            var results = await service
+                .SearchLinksAsync("batman", new List<Link> { link })
+                .ToListAsync();
+
+            // Assert
+            Assert.Empty(results);
+            _webServiceMock.Verify(
+                w =>
+                    w.GetHtmlDocumentAsync(
+                        It.IsAny<string>(),
+                        It.IsAny<Uri?>(),
+                        false
+                    ),
+                Times.Once
+            );
+            _webServiceMock.Verify(
+                w =>
+                    w.GetHtmlDocumentAsync(
+                        It.IsAny<string>(),
+                        It.IsAny<Uri?>(),
+                        true
+                    ),
+                Times.Never
+            );
         }
     }
 }

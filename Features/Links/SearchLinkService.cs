@@ -11,7 +11,7 @@ namespace spyglass_backend.Features.Links
         private readonly ILogger<SearchLinkService> _logger = logger;
         private readonly IWebService _webService = webService;
 
-        public async Task<SearchLink> ScrapeSearchLinksAsync(
+        public virtual async Task<SearchLink> ScrapeSearchLinksAsync(
             WebsiteLink link,
             bool useProxy = false
         )
