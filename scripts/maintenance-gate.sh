@@ -35,7 +35,7 @@ step "Backend build"
 dotnet build --no-restore --nologo
 
 step "Backend tests"
-dotnet test spyglass-backend.Tests --no-restore --nologo
+dotnet test --project spyglass-backend.Tests --no-restore --nologo
 
 step "Gate green"
 printf 'Verified %s and %s at %s\n' "$FRONTEND" "$BACKEND" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
